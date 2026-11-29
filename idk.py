@@ -4,11 +4,19 @@ import shutil
 import zipfile
 import datetime
 
-main_path = lambda: Path(__file__).parent
-ZIP_TEMP = main_path() / 'temps' / "zip"
+MAIN_PATH = Path(__file__).parent
+main_path = lambda: MAIN_PATH
+ZIP_TEMP = MAIN_PATH / 'temps' / "zip"
+
+def now(safe = False):
+    strf = "%Y-%m-%d_%H.%M.%S" if safe else "%Y-%m-%d %H:%M:%S"
+    return datetime.datetime.now().strftime(strf)
 
 def log(level: str,data) -> None:
-    print(f'{datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")} | {level.upper()+' '*(8-len(level))} | {data}')
+    print(f'{now()} | {level.upper()+' '*(8-len(level))} | {data}')
+
+# def ask(*names) -> dict:
+#     return {name: input(f'{now()} | INPUT    | 请输入 {name}: ') for name in names}
 
 def unzip(zip: Path, path: Path | None = None) -> Path:
     if ZIP_TEMP.exists():
@@ -61,7 +69,7 @@ def choose_file(path: Path | None = None, default: Path | None = None, wait = Fa
         else:
             for i in range(len(files)):
                 log('INFO',f'{i+1}: {files[i]}')
-            file = files[int(input(f'{datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")} | INPUT    | 请输入所选文件（夹）序号: '))-1]
+            file = files[int(input(f'{now()} | INPUT    | 请输入所选文件（夹）序号: '))-1]
             need_wait = False
     else:
         file = path
@@ -71,19 +79,35 @@ def choose_file(path: Path | None = None, default: Path | None = None, wait = Fa
     result = f'{'选择' if path is None else '输入'}{'文件夹' if file.is_dir() else '文件'}: {file}'
     log('INFO', result)
     if need_wait:
-        input(f'{datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")} | INFO     | 请按回车以继续...')
+        input(f'{now()} | INFO     | 请按回车以继续...')
     return file
 
-def easy_run(*funcs: Callable, first_input = None, default = None):
-    a = first_input
-    for func in funcs:
+def decorate_KeyboardInterrupt(func):
+    def wrapper(*args,**kwargs):
         log('INFO',f'开始运行 {func.__name__}')
+        o = None
         try:
-            a = func(a)
+            o = func(*args,**kwargs)
         except KeyboardInterrupt:
             print()
-            a = default
-    return a
+        log('INFO',f'{func.__name__} 返回值为 {o}')
+        return o
+    return wrapper
+
+class easyrun:
+    def __init__(self, first = None, decorator: Callable = lambda x: x) -> None:
+        self.now = first
+        self.decorator = decorator
+    def run(self, func: Callable, *args, **kwargs):
+        self.now = self.decorator(func)(self.now, *args, **kwargs)
+        return self.now
+    def runs(self, *funcs: Callable, last_only = True):
+        o = tuple([self.now]+[self.run(func) for func in funcs])
+        return o[-1] if last_only else o
+    def fluent_run(self, func: Callable, *args, **kwargs):
+        self.run(func, *args, **kwargs)
+        return self.fluent_run
+
 
 if __name__ == '__main__':
     raise RuntimeError

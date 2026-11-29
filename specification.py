@@ -1,11 +1,11 @@
-#!/usr/bin/env python3
+
 import re
 import subprocess
 import sys
 import shutil
 from pathlib import Path
-import datetime
 import tomllib
+from typing import Iterable
 import tomli_w
 from idk import *
 
@@ -24,7 +24,7 @@ CFG = {
     }
 }
 
-def build_temp_config(mc_ver: str, mods: Path, ignores: set = set(),*, name: str = 'autobuild_mrpack') -> Path:
+def build_temp_config(mc_ver: str, mods: Path, ignores: Iterable = (), name: str = 'autobuild_mrpack') -> Path:
     if not mods.exists():
         raise RuntimeError(f'Cannot find {mods}')
     RUNTIME_CONFIG.unlink(missing_ok=True)
@@ -32,19 +32,14 @@ def build_temp_config(mc_ver: str, mods: Path, ignores: set = set(),*, name: str
         mod = tomllib.load(modfile)
     temp = CFG | mod
 
-    ignore_mods = set(temp["minecraft"]["mods"])
-    ignore_mods -= ignores
-    temp["minecraft"]["mods"] = list(ignore_mods)
-    ignore_resourcepacks = set(temp["minecraft"]["resourcepacks"])
-    ignore_resourcepacks -= ignores
-    temp["minecraft"]["resourcepacks"] = list(ignore_resourcepacks)
-    ignore_shaderpacks = set(temp["minecraft"]["shaderpacks"])
-    ignore_shaderpacks -= ignores
-    temp["minecraft"]["shaderpacks"] = list(ignore_shaderpacks)
+    ignore_set = frozenset(ignores)
+    temp["minecraft"]["mods"] = list(frozenset(temp["minecraft"]["mods"]) - ignore_set)
+    temp["minecraft"]["resourcepacks"] = list(frozenset(temp["minecraft"]["resourcepacks"]) - ignore_set)
+    temp["minecraft"]["shaderpacks"] = list(frozenset(temp["minecraft"]["shaderpacks"]) - ignore_set)
 
     temp["minecraft"]["version"] = [mc_ver]
     temp["metadata"]["name"] = name
-    temp["metadata"]["version"] = datetime.datetime.now().strftime("%Y-%m-%d_%H.%M.%S")
+    temp["metadata"]["version"] = now(safe = True)
 
     with open(RUNTIME_CONFIG, "wb") as tempfile:
         tomli_w.dump(temp, tempfile)
@@ -60,7 +55,7 @@ def run_modfetch(config_path: Path = RUNTIME_CONFIG, times = 1) -> Path:
     cmd = [sys.executable, "-m", "modfetch", "build", "-c", str(config_path)]
     log('INFO', f'第 {times} 次尝试调用 ModFetch')
     result = subprocess.run(cmd, check=False, capture_output=True, text=True)
-    new_files = set(TEMP_MRPACK.glob("*"))
+    new_files = frozenset(TEMP_MRPACK.glob("*"))
     if new_files:
         if result.stdout:
             print(result.stdout.strip())
@@ -69,7 +64,7 @@ def run_modfetch(config_path: Path = RUNTIME_CONFIG, times = 1) -> Path:
             log('SUCCESS', 'ModFetch 任务完成!')
             log('SUCCESS', f'完成! 输出 { len(new_files) } 个文件')
         if result.returncode != 0:
-            log('WARNING', f'值得注意的是，ModFetch 返回码为 { result.returncode }')
+            log('WARNING', f'值得注意的是, ModFetch 返回码为 { result.returncode }')
         if result.stderr:
             for i in result.stderr.strip().split('\n'):
                 if i:
@@ -100,7 +95,7 @@ def retry_fetch(mods: Path, mc_ver: str,*,count: int = 3) -> Path:
             log('INFO', f"自动忽略错误模组: {' '.join(ignores)}")
         if not fetched is None:
             if ignores:
-                log('WARNING',"以下是失败模组列表，请手动检查: ")
+                log('WARNING',"以下是失败模组列表, 请手动检查: ")
                 for i in ignores:
                     log('INFO',i)
             return fetched
@@ -111,12 +106,12 @@ def ask_version(mc_ver: str | None = None) -> str:
     if not (mc_ver is None):
         return str(mc_ver)
     while True:
-        v = input(f'{datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")} | INPUT    | 请输入目标 Minecraft 版本: ').strip()
+        v = input(f'{now()} | INPUT    | 请输入目标 Minecraft 版本: ').strip()
         if v:
             return str(v)
-        log('INFO', f'版本 {v} 无效，请重新输入。')
+        log('INFO', f'版本 {v} 无效, 请重新输入。')
 
-def main(generalized_path: Path | None = None, mc_ver: str | None = None, forcheck_path: Path | None = None, name: str = datetime.datetime.now().strftime("%Y-%m-%d_%H.%M.%S")):
+def main(generalized_path: Path | None = None, mc_ver: str | None = None, forcheck_path: Path | None = None, name: str = now(safe = True)):
 
     generalized = choose_file(generalized_path, main_path() / "generalized", wait = True)
     mods = generalized / "mods.toml"
@@ -135,7 +130,7 @@ def main(generalized_path: Path | None = None, mc_ver: str | None = None, forche
     log('SUCCESS', f'输出文件夹: {output_folder}')
     return output_folder
 
-def final(forcheck_path: Path | None = None, output_path: Path | None = None, name: str = datetime.datetime.now().strftime("%Y-%m-%d_%H.%M.%S")):
+def final(forcheck_path: Path | None = None, output_path: Path | None = None, name: str = now(safe = True)):
 
     checked = choose_file(forcheck_path, main_path() / "forcheck", wait = True)
 
@@ -149,4 +144,4 @@ def final(forcheck_path: Path | None = None, output_path: Path | None = None, na
     return output_mrpack
 
 if __name__ == '__main__':
-    easy_run(main,final)
+    easyrun(decorator=decorate_KeyboardInterrupt).runs(main,final)
